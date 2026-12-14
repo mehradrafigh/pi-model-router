@@ -27,7 +27,9 @@ The extension does not start servers, download models, install dependencies, or 
 3. Replace every target placeholder with a real provider and model ID. Configure the classifier explicitly:
    - **Direct Jev:** the example uses `typesafe` / `jev-latest`; supply `TYPESAFE_API_KEY` to the Pi process.
    - **OpenRouter Jev:** use `openrouter` and the exact Jev model slug in Pi's catalog; authenticate OpenRouter normally.
-   - **Local Julia:** connect Pi to your llama.cpp router, then use the classifier's exact provider and model IDs. Native Julia System One discovery needs llama.cpp 0.6.0 or newer. Do not assume the GGUF filename is the catalog ID.
+   - **Local Julia:** set the classifier's `baseUrl` in `config.json` to your llama.cpp router URL (for example `http://127.0.0.1:9931/v1`), then use the classifier's exact provider and model IDs. Native Julia System One discovery needs llama.cpp 0.6.0 or newer. Do not assume the GGUF filename is the catalog ID.
+
+   The classifier accepts an optional `baseUrl`; when present, the extension registers that URL with Pi for the configured provider. Credentials remain managed by Pi.
 
    To discover available classifiers with Pi's codemode tool:
 

@@ -1,7 +1,8 @@
 {
   "classifier": {
-    "provider": "typesafe",
-    "model": "jev-latest"
+    "provider": "llama.cpp",
+    "model": "Julia-1",
+    "baseUrl": "http://127.0.0.1:9931/v1"
   },
   "targets": {
     "fast": {

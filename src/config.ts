@@ -5,8 +5,9 @@ export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhig
 export type Tier = typeof TIERS[number];
 export type ThinkingLevel = typeof THINKING_LEVELS[number];
 export interface Target { provider: string; model: string }
+export interface ClassifierTarget extends Target { baseUrl?: string }
 export interface Config {
-  classifier: Target;
+  classifier: ClassifierTarget;
   targets: Record<Tier, Target>;
   thinkingLevel: ThinkingLevel;
   timeoutMs: number;
@@ -19,13 +20,19 @@ function object(value: unknown, keys: readonly string[], label: string): Record<
   return result;
 }
 
-function target(value: unknown, label: string): Target {
-  const result = object(value, ["provider", "model"], label);
+function target(value: unknown, label: string, allowBaseUrl = false): Target | ClassifierTarget {
+  const result = object(value, allowBaseUrl ? ["provider", "model", "baseUrl"] : ["provider", "model"], label);
   for (const key of ["provider", "model"]) {
     const text = result[key];
     if (typeof text !== "string" || !text.trim() || text !== text.trim() || text.length > 256 || /[\x00-\x1f\x7f]/.test(text)) {
       throw new Error(`${label}.${key} must be a nonempty model identifier`);
     }
+  }
+  if (allowBaseUrl && result.baseUrl !== undefined) {
+    if (typeof result.baseUrl !== "string" || !/^https?:\/\/[^\s]+$/.test(result.baseUrl)) {
+      throw new Error(`${label}.baseUrl must be an absolute HTTP(S) URL`);
+    }
+    return { provider: result.provider as string, model: result.model as string, baseUrl: result.baseUrl };
   }
   return { provider: result.provider as string, model: result.model as string };
 }
@@ -42,7 +49,7 @@ export function parseConfig(value: unknown): Config {
     throw new Error("timeoutMs must be an integer from 100 to 30000");
   }
   return {
-    classifier: target(config.classifier, "classifier"),
+    classifier: target(config.classifier, "classifier", true) as ClassifierTarget,
     targets: {
       fast: target(targets.fast, "targets.fast"),
       balanced: target(targets.balanced, "targets.balanced"),

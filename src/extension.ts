@@ -6,6 +6,9 @@ import { createRouter, type RoutingState } from "./router.ts";
 export default function (pi: ExtensionAPI) {
   const path = join(getAgentDir(), "extensions", "pi-model-router", "config.json");
   const config = loadConfig(path);
+  if (config.classifier.baseUrl) {
+    pi.registerProvider(config.classifier.provider, { baseUrl: config.classifier.baseUrl });
+  }
   const route = createRouter(config, reason => console.warn(`[task-router] Using balanced: ${reason}`));
   pi.registerVirtualModel<RoutingState>({
     provider: "task-router",
