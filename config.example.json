@@ -1,0 +1,22 @@
+{
+  "classifier": {
+    "provider": "typesafe",
+    "model": "jev-latest"
+  },
+  "targets": {
+    "fast": {
+      "provider": "YOUR_PROVIDER",
+      "model": "YOUR_FAST_MODEL"
+    },
+    "balanced": {
+      "provider": "YOUR_PROVIDER",
+      "model": "YOUR_BALANCED_MODEL"
+    },
+    "strong": {
+      "provider": "YOUR_PROVIDER",
+      "model": "YOUR_STRONG_MODEL"
+    }
+  },
+  "thinkingLevel": "medium",
+  "timeoutMs": 3000
+}

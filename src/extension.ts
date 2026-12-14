@@ -1,0 +1,17 @@
+import { join } from "node:path";
+import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { THINKING_LEVELS, loadConfig } from "./config.ts";
+import { createRouter, type RoutingState } from "./router.ts";
+
+export default function (pi: ExtensionAPI) {
+  const path = join(getAgentDir(), "extensions", "pi-model-router", "config.json");
+  const config = loadConfig(path);
+  const route = createRouter(config, reason => console.warn(`[task-router] Using balanced: ${reason}`));
+  pi.registerVirtualModel<RoutingState>({
+    provider: "task-router",
+    id: "auto",
+    name: "Task Router (Julia / Jev)",
+    thinkingLevels: [...THINKING_LEVELS],
+    route,
+  });
+}

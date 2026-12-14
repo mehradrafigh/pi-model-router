@@ -1,0 +1,20 @@
+{
+  "name": "@mehradrafigh/pi-model-router",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A Pi virtual model with Julia/Jev task routing and no mid-turn switching",
+  "engines": {
+    "node": ">=26"
+  },
+  "pi": {
+    "extensions": [
+      "./src/extension.ts"
+    ]
+  },
+  "scripts": {
+    "check": "node --check src/config.ts && node --check src/router.ts && node --check src/extension.ts",
+    "test": "node --test test/*.test.ts",
+    "test:pi": "node scripts/check-pi.ts"
+  }
+}
