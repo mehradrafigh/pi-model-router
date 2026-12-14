@@ -57,7 +57,11 @@ export function tierFromResult(result: ClassifierResult): Tier | undefined {
   return peak > 0 && winners.length === 1 && winners[0] !== "unknown" ? winners[0] : undefined;
 }
 
-export function createRouter(config: Config, notify: (reason: string) => void = () => {}) {
+export function createRouter(
+  config: Config,
+  notify: (reason: string) => void = () => {},
+  onSelected: (target: Target, ctx: ExtensionContext) => void = () => {},
+) {
   function resolve(target: Target, ctx: ExtensionContext, request: ModelRouteRequest) {
     const model = ctx.modelRegistry.find(target.provider, target.model);
     if (!model || model.api === "pi-virtual") throw new Error(`Task router target is not a physical model: ${target.provider}/${target.model}`);
@@ -137,6 +141,7 @@ export function createRouter(config: Config, notify: (reason: string) => void = 
     request.signal?.throwIfAborted();
     const target = config.targets[tier];
     const model = resolve(target, ctx, request);
+    onSelected(target, ctx);
     const thinkingLevel = request.thinkingLevel ?? config.thinkingLevel;
     const state: RoutingState = { ...target, tier, thinkingLevel };
     return { model, thinkingLevel, state };

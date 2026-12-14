@@ -48,6 +48,15 @@ for (const tier of ["fast", "balanced", "strong"] as const) {
   });
 }
 
+test("reports the selected target for new user turns", async () => {
+  const s = setup();
+  const selected: string[] = [];
+  const route = createRouter(config, undefined, target => selected.push(`${target.provider}/${target.model}`));
+  await route(request(), s.ctx);
+  await route(request({ reason: "continuation", state: { ...config.targets.fast, tier: "fast", thinkingLevel: "high" } }), s.ctx);
+  assert.deepEqual(selected, ["test/fast"]);
+});
+
 test("unknown and invalid classifier responses fall back to balanced", async () => {
   const invalid = [result("unknown"), { ...result("fast"), stopReason: "error" }, { stopReason: "stop", answers: {} }];
   for (const answer of invalid) {
