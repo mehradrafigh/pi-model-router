@@ -15,7 +15,7 @@ The extension does not start servers, download models, install dependencies, or 
 
 ## Setup
 
-1. Configure your physical model providers through Pi's normal login or model configuration.
+1. Configure your physical model providers through Pi's normal login or model configuration, or provide credentials directly in the router config (see step 3).
 2. Copy the example to your **agent directory**, outside this source checkout:
 
    ```sh
@@ -24,12 +24,44 @@ The extension does not start servers, download models, install dependencies, or 
    chmod 600 "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/pi-model-router/config.json"
    ```
 
-3. Replace every target placeholder with a real provider and model ID. Configure the classifier explicitly:
-   - **Direct Jev:** the example uses `typesafe` / `jev-latest`; supply `TYPESAFE_API_KEY` to the Pi process.
-   - **OpenRouter Jev:** use `openrouter` and the exact Jev model slug in Pi's catalog; authenticate OpenRouter normally.
-   - **Local Julia:** set the classifier's `baseUrl` in `config.json` to your llama.cpp router URL (for example `http://127.0.0.1:9931/v1`), then use the classifier's exact provider and model IDs. Native Julia System One discovery needs llama.cpp 0.6.0 or newer. Do not assume the GGUF filename is the catalog ID.
+3. Replace every target placeholder with a real provider and model ID. Add provider credentials or endpoints directly to the classifier and/or targets; the extension registers them with Pi at load time, so no separate `models.json` entry is needed. Each entry is self-contained, so the classifier and targets may use completely different providers:
 
-   The classifier accepts an optional `baseUrl`; when present, the extension registers that URL with Pi for the configured provider. Credentials remain managed by Pi.
+   ```json
+   {
+     "classifier": {
+       "provider": "llama.cpp",
+       "model": "Julia-1",
+       "baseUrl": "http://127.0.0.1:9931/v1"
+     },
+     "targets": {
+       "fast": {
+         "provider": "openrouter",
+         "model": "YOUR_FAST_MODEL",
+         "apiKey": "$OPENROUTER_API_KEY"
+       },
+       "balanced": {
+         "provider": "my-provider",
+         "model": "some-model",
+         "baseUrl": "https://api.example.com/v1",
+         "apiKey": "$MY_PROVIDER_API_KEY",
+         "api": "openai-completions",
+         "models": [{
+           "id": "some-model", "name": "Some Model", "reasoning": true,
+           "input": ["text", "image"], "contextWindow": 128000, "maxTokens": 16384,
+           "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+         }]
+       },
+       "strong": { "provider": "openrouter", "model": "YOUR_STRONG_MODEL", "apiKey": "$OPENROUTER_API_KEY" }
+     }
+   }
+   ```
+
+   Shared provider settings are merged by provider ID when the extension registers them. `apiKey` accepts a literal key, `$ENV_VAR` interpolation, or a `!command`. `models` is only needed for custom providers not already in Pi's catalog; built-in providers such as `openrouter` only need `apiKey`. Existing `models.json` providers are not replaced unless the same provider ID appears here.
+
+   Configure the classifier explicitly:
+   - **Direct Jev:** the example uses `typesafe` / `jev-latest`; supply `apiKey` in the classifier entry (or via Pi's normal auth).
+   - **OpenRouter Jev:** use `openrouter`, the exact Jev model slug in Pi's catalog, and `apiKey` in the classifier entry.
+   - **Local Julia:** set `baseUrl` in the classifier entry to your llama.cpp router URL (for example `http://127.0.0.1:9931/v1`), then use the classifier's exact provider and model IDs. Native Julia System One discovery needs llama.cpp 0.6.0 or newer. Do not assume the GGUF filename is the catalog ID.
 
    To discover available classifiers with Pi's codemode tool:
 
@@ -60,9 +92,9 @@ Missing or malformed configuration fails extension loading with the configuratio
 - **Continuations/retries:** reuse the branch-stored target. No escalation, downgrade, or provider failover.
 - **Direct requests:** compaction summaries and other requests outside the agent loop use balanced without classification or changing branch routing state.
 
-Targets must be configured physical models with credentials. Missing targets, virtual targets, and text-only targets when the transcript contains images fail closed; these errors do not select another tier. Target availability is checked when that target is selected, not at extension startup. Thinking level passes through and Pi clamps it to the physical model's capabilities. Pi handles streaming, context compaction, and physical-model accounting.
+Targets must resolve to physical models with credentials. Missing targets, virtual targets, and text-only targets when the transcript contains images fail closed; these errors do not select another tier. Target availability is checked when that target is selected, not at extension startup. Thinking level passes through and Pi clamps it to the physical model's capabilities. Pi handles streaming, context compaction, and physical-model accounting.
 
-The footer shows Pi's selected and dispatched models. Fallback diagnostics contain only a fixed reason, never classifier inputs or provider error text.
+The footer shows the Julia decision and dispatched model, for example `Julia: fast → provider/model`. Fallbacks show the fixed reason, for example `Julia: fallback (classifier timed out) → provider/model`; classifier inputs and provider error text are never displayed.
 
 ## Privacy and limitations
 

@@ -23,6 +23,9 @@ try {
   assert.equal(loaded.extensions.length, 1);
   const registrations = loaded.runtime.pendingVirtualModelRegistrations;
   assert.equal(registrations.length, 1);
+  assert.equal(loaded.runtime.pendingProviderRegistrations.length, 2);
+  const openrouter = loaded.runtime.pendingProviderRegistrations.find((r: { name: string }) => r.name === "openrouter");
+  assert.equal(openrouter?.config.apiKey, "$OPENROUTER_API_KEY");
   const model = registrations[0].definition;
   assert.equal(model.provider, "task-router");
   assert.equal(model.id, "auto");
@@ -32,7 +35,7 @@ try {
     modelsStorePath: join(agentDir, "models-cache.json"),
     allowModelNetwork: false, refreshOnCreate: false,
   });
-  runtime.registerProvider("YOUR_PROVIDER", {
+  runtime.registerProvider("openrouter", {
     api: "openai-completions", baseUrl: "http://127.0.0.1:1/v1", apiKey: "synthetic-test-key",
     models: [{ id: "YOUR_BALANCED_MODEL", reasoning: false, input: ["text", "image"], contextWindow: 32000, maxTokens: 4000 }],
   });

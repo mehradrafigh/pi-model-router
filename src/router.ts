@@ -7,6 +7,11 @@ export interface RoutingState extends Target {
   thinkingLevel: ThinkingLevel;
 }
 
+export interface RoutingDecision {
+  tier: Tier;
+  fallbackReason?: string;
+}
+
 const CRITERIA = {
   fast: "Simple questions, small edits, straightforward transformations; little reasoning needed",
   balanced: "Ordinary features, bug fixes, reviews, and moderate reasoning",
@@ -59,13 +64,13 @@ export function tierFromResult(result: ClassifierResult): Tier | undefined {
 
 export function createRouter(
   config: Config,
-  notify: (reason: string) => void = () => {},
-  onSelected: (target: Target, ctx: ExtensionContext) => void = () => {},
+  notify: (reason: string, ctx: ExtensionContext) => void = () => {},
+  onSelected: (target: Target, ctx: ExtensionContext, tier: Tier, fallbackReason?: string) => void = () => {},
 ) {
   function resolve(target: Target, ctx: ExtensionContext, request: ModelRouteRequest) {
     const model = ctx.modelRegistry.find(target.provider, target.model);
     if (!model || model.api === "pi-virtual") throw new Error(`Task router target is not a physical model: ${target.provider}/${target.model}`);
-    if (!ctx.modelRegistry.hasConfiguredAuth(model)) throw new Error(`Task router target has no configured credentials: ${target.provider}/${target.model}`);
+    if (!ctx.modelRegistry.hasConfiguredAuth(model)) throw new Error(`Task router target has no configured credentials (set apiKey in its config entry): ${target.provider}/${target.model}`);
     if (hasImages(request.messages) && !model.input.includes("image")) throw new Error(`Task router target does not support images: ${target.provider}/${target.model}`);
     return model;
   }
@@ -74,12 +79,14 @@ export function createRouter(
     return TIERS.some(tier => config.targets[tier].provider === target.provider && config.targets[tier].model === target.model);
   }
 
-  async function choose(request: ModelRouteRequest, ctx: ExtensionContext): Promise<Tier> {
+  async function choose(request: ModelRouteRequest, ctx: ExtensionContext): Promise<RoutingDecision> {
+    const fallback = (reason: string): RoutingDecision => {
+      notify(reason, ctx);
+      return { tier: "balanced", fallbackReason: reason };
+    };
     const classifier = ctx.modelRegistry.findOfType("classifier", config.classifier.provider, config.classifier.model);
-    if (!classifier) {
-      notify("configured classifier is unavailable");
-      return "balanced";
-    }
+    if (!classifier) return fallback("configured classifier is unavailable");
+    if (!ctx.modelRegistry.getProviderAuthStatus(config.classifier.provider).configured) return fallback("classifier has no configured credentials (set apiKey in its config entry)");
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(new Error("Classifier timeout")), config.timeoutMs);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout.signal]) : timeout.signal;
@@ -103,16 +110,15 @@ export function createRouter(
       ]);
       request.signal?.throwIfAborted();
       const tier = tierFromResult(result);
-      if (tier) return tier;
-      notify("classifier failed or returned an ambiguous/invalid answer");
+      if (tier) return { tier };
+      return fallback("classifier failed or returned an ambiguous/invalid answer");
     } catch {
       request.signal?.throwIfAborted();
-      notify(timeout.signal.aborted ? "classifier timed out" : "classifier request failed");
+      return fallback(timeout.signal.aborted ? "classifier timed out" : "classifier request failed");
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
     }
-    return "balanced";
   }
 
   return async function route(request: ModelRouteRequest<RoutingState>, ctx: ExtensionContext): Promise<ModelRoute<RoutingState>> {
@@ -137,13 +143,13 @@ export function createRouter(
         state,
       };
     }
-    const tier = await choose(request, ctx);
+    const decision = await choose(request, ctx);
     request.signal?.throwIfAborted();
-    const target = config.targets[tier];
+    const target = config.targets[decision.tier];
     const model = resolve(target, ctx, request);
-    onSelected(target, ctx);
+    onSelected(target, ctx, decision.tier, decision.fallbackReason);
     const thinkingLevel = request.thinkingLevel ?? config.thinkingLevel;
-    const state: RoutingState = { ...target, tier, thinkingLevel };
+    const state: RoutingState = { provider: target.provider, model: target.model, tier: decision.tier, thinkingLevel };
     return { model, thinkingLevel, state };
   };
 }

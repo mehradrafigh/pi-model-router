@@ -31,6 +31,7 @@ function setup(classify: ExtensionContext["modelRegistry"]["classify"] = async (
     find: (provider: string, id: string) => provider === "test" ? models.get(id) : undefined,
     hasConfiguredAuth: () => true,
     findOfType: () => ({ provider: "local-test", id: "Julia-1" }),
+    getProviderAuthStatus: () => ({ configured: true }),
     classify: (...args: Parameters<typeof classify>) => { calls++; return classify(...args); },
   } } as unknown as ExtensionContext;
   const notices: string[] = [];
@@ -48,6 +49,20 @@ for (const tier of ["fast", "balanced", "strong"] as const) {
   });
 }
 
+test("target credentials are not persisted in routing state", async () => {
+  const secureConfig = parseConfig({
+    classifier: { provider: "local-test", model: "Julia-1" },
+    targets: {
+      fast: { provider: "test", model: "fast", apiKey: "SECRET_KEY" },
+      balanced: { provider: "test", model: "balanced", apiKey: "SECRET_KEY" },
+      strong: { provider: "test", model: "strong", apiKey: "SECRET_KEY" },
+    },
+  });
+  const s = setup();
+  const routed = await createRouter(secureConfig)(request(), s.ctx);
+  assert.deepEqual(routed.state, { provider: "test", model: "fast", tier: "fast", thinkingLevel: "high" });
+  assert.doesNotMatch(JSON.stringify(routed.state), /SECRET_KEY/);
+});
 test("reports the selected target for new user turns", async () => {
   const s = setup();
   const selected: string[] = [];
@@ -55,6 +70,14 @@ test("reports the selected target for new user turns", async () => {
   await route(request(), s.ctx);
   await route(request({ reason: "continuation", state: { ...config.targets.fast, tier: "fast", thinkingLevel: "high" } }), s.ctx);
   assert.deepEqual(selected, ["test/fast"]);
+});
+
+test("reports why a classifier fallback selected balanced", async () => {
+  const s = setup(async () => ({ stopReason: "stop", answers: {} }) as ClassifierResult);
+  const decisions: string[] = [];
+  const route = createRouter(config, undefined, (_target, _ctx, tier, reason) => decisions.push(`${tier}:${reason}`));
+  await route(request(), s.ctx);
+  assert.deepEqual(decisions, ["balanced:classifier failed or returned an ambiguous/invalid answer"]);
 });
 
 test("unknown and invalid classifier responses fall back to balanced", async () => {
@@ -80,6 +103,14 @@ test("ties, invalid probabilities, and unsolicited model IDs are rejected", () =
     (answer.answers.tier as { probabilities: unknown }).probabilities = probabilities;
     assert.equal(tierFromResult(answer), undefined);
   }
+});
+
+test("classifier without configured credentials falls back with a clear reason", async () => {
+  const s = setup();
+  s.ctx.modelRegistry.getProviderAuthStatus = () => ({ configured: false });
+  assert.equal((await s.route(request(), s.ctx)).model.id, "balanced");
+  assert.match(s.notices[0], /classifier has no configured credentials/);
+  assert.equal(s.calls(), 0);
 });
 
 test("unavailable classifier uses balanced without another backend", async () => {

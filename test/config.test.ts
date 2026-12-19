@@ -17,8 +17,31 @@ test("accepts explicit local and API classifier identifiers", () => {
   assert.equal(parseConfig({ ...valid(), thinkingLevel: "high" }).thinkingLevel, "high");
   assert.deepEqual(parseConfig({ ...valid(), classifier: { provider: "local", model: "Julia-1", baseUrl: "http://127.0.0.1:9931/v1" } }).classifier, { provider: "local", model: "Julia-1", baseUrl: "http://127.0.0.1:9931/v1" });
 });
+test("accepts provider credentials and model definitions on classifier and targets", () => {
+  const config = parseConfig({ ...valid(),
+    classifier: { provider: "local", model: "Julia-1", baseUrl: "http://127.0.0.1:9931/v1", apiKey: "$LOCAL_KEY" },
+    targets: {
+      fast: { provider: "openrouter", model: "f", baseUrl: "https://openrouter.ai/api/v1", apiKey: "$OPENROUTER_API_KEY", models: [{ id: "some/model" }] },
+      balanced: { provider: "custom", model: "b", api: "openai-completions", authHeader: false, headers: { "X-Test": "1" } },
+      strong: { provider: "p", model: "s" },
+    },
+  });
+  assert.deepEqual(config.classifier, { provider: "local", model: "Julia-1", baseUrl: "http://127.0.0.1:9931/v1", apiKey: "$LOCAL_KEY" });
+  assert.deepEqual(config.targets.fast, { provider: "openrouter", model: "f", baseUrl: "https://openrouter.ai/api/v1", apiKey: "$OPENROUTER_API_KEY", models: [{ id: "some/model" }] });
+  assert.deepEqual(config.targets.balanced, { provider: "custom", model: "b", api: "openai-completions", authHeader: false, headers: { "X-Test": "1" } });
+  assert.deepEqual(config.targets.strong, { provider: "p", model: "s" });
+});
+test("rejects invalid provider settings on entries", () => {
+  for (const settings of [
+    { apiKey: "" }, { baseUrl: "ftp://x" }, { apiKey: 1 }, { headers: [] }, { headers: { a: 1 } },
+    { authHeader: "yes" }, { models: {} }, { models: [{}] }, { extra: true },
+  ]) {
+    assert.throws(() => parseConfig({ ...valid(), classifier: { provider: "local", model: "Julia-1", ...settings } }));
+    assert.throws(() => parseConfig({ ...valid(), targets: { ...valid().targets, fast: { provider: "p", model: "f", ...settings } } }));
+  }
+});
 test("rejects missing targets, unsupported fields, keys and invalid timeouts", () => {
-  for (const value of [null, [], {}, { ...valid(), apiKey: "secret" }, { ...valid(), targets: {} },
+  for (const value of [null, [], {}, { ...valid(), apiKey: "secret" }, { ...valid(), providers: { openrouter: { apiKey: "x" } } }, { ...valid(), targets: {} },
     { ...valid(), classifier: { provider: "p", model: "" } },
     { ...valid(), classifier: { provider: " p", model: "m" } },
     ...["", "turbo"].map(thinkingLevel => ({ ...valid(), thinkingLevel })),
