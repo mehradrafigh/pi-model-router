@@ -1,27 +1,35 @@
 import { readFileSync } from "node:fs";
 
+/** Capability tiers the classifier can choose. */
 export const TIERS = ["fast", "balanced", "strong"] as const;
+/** Thinking levels accepted by Pi for a routed physical model. */
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type Tier = typeof TIERS[number];
 export type ThinkingLevel = typeof THINKING_LEVELS[number];
-export interface ProviderEntry {
-  name?: string;
+
+/** One configured routing destination and the credentials/endpoint needed to reach it. */
+export interface Target {
+  provider: string;
+  model: string;
+  /** Optional endpoint override registered with Pi for this provider. */
   baseUrl?: string;
+  /** Optional literal key, $ENV_VAR reference, or !command understood by Pi. */
   apiKey?: string;
-  api?: string;
-  headers?: Record<string, string>;
-  authHeader?: boolean;
-  models?: Record<string, unknown>[];
+  /** Thinking level applied when this target is selected; overrides the request level. */
+  thinkingLevel?: ThinkingLevel;
 }
-export interface Target extends ProviderEntry { provider: string; model: string }
-export type ClassifierTarget = Target;
+
+/** The classifier uses the same provider fields as a target, but not a thinking level. */
+export type ClassifierTarget = Omit<Target, "thinkingLevel">;
+
+/** Validated router configuration loaded from the extension config file. */
 export interface Config {
   classifier: ClassifierTarget;
   targets: Record<Tier, Target>;
-  thinkingLevel: ThinkingLevel;
   timeoutMs: number;
 }
 
+/** Ensures a config section is a plain object containing only the allowed keys. */
 function object(value: unknown, keys: readonly string[], label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
   const result = value as Record<string, unknown>;
@@ -29,6 +37,7 @@ function object(value: unknown, keys: readonly string[], label: string): Record<
   return result;
 }
 
+/** Rejects empty, padded, oversized, or control-character model/provider identifiers. */
 function identifier(text: unknown, label: string): string {
   if (typeof text !== "string" || !text.trim() || text !== text.trim() || text.length > 256 || /[\x00-\x1f\x7f]/.test(text)) {
     throw new Error(`${label} must be a nonempty identifier`);
@@ -36,23 +45,21 @@ function identifier(text: unknown, label: string): string {
   return text;
 }
 
-const PROVIDER_KEYS = ["name", "baseUrl", "apiKey", "api", "headers", "authHeader", "models"] as const;
-
-function target(value: unknown, label: string): Target {
-  const result = object(value, ["provider", "model", ...PROVIDER_KEYS], label);
+/**
+ * Validates one classifier or target entry. Targets may also set a thinking level;
+ * the classifier intentionally rejects that field so it cannot be mistaken for a routed model.
+ */
+function target(value: unknown, label: string, allowThinkingLevel = false): Target {
+  const result = object(value, ["provider", "model", "baseUrl", "apiKey", ...(allowThinkingLevel ? ["thinkingLevel"] : [])], label);
   const entry: Target = {
     provider: identifier(result.provider, `${label}.provider`),
     model: identifier(result.model, `${label}.model`),
   };
-  for (const key of ["name", "apiKey"] as const) {
-    const text = result[key];
-    if (text === undefined) continue;
-    if (typeof text !== "string" || !text.trim()) throw new Error(`${label}.${key} must be a nonempty string`);
-    entry[key] = text;
-  }
-  if (result.api !== undefined) {
-    if (typeof result.api !== "string" || !result.api.trim()) throw new Error(`${label}.api must be a nonempty string`);
-    entry.api = result.api;
+  if (allowThinkingLevel && result.thinkingLevel !== undefined) {
+    if (!THINKING_LEVELS.includes(result.thinkingLevel as ThinkingLevel)) {
+      throw new Error(`${label}.thinkingLevel must be one of: ${THINKING_LEVELS.join(", ")}`);
+    }
+    entry.thinkingLevel = result.thinkingLevel as ThinkingLevel;
   }
   if (result.baseUrl !== undefined) {
     if (typeof result.baseUrl !== "string" || !/^https?:\/\/[^\s]+$/.test(result.baseUrl)) {
@@ -60,37 +67,20 @@ function target(value: unknown, label: string): Target {
     }
     entry.baseUrl = result.baseUrl;
   }
-  if (result.authHeader !== undefined) {
-    if (typeof result.authHeader !== "boolean") throw new Error(`${label}.authHeader must be a boolean`);
-    entry.authHeader = result.authHeader;
-  }
-  if (result.headers !== undefined) {
-    if (!result.headers || typeof result.headers !== "object" || Array.isArray(result.headers)) throw new Error(`${label}.headers must be an object`);
-    const headers: Record<string, string> = {};
-    for (const [key, value] of Object.entries(result.headers)) {
-      if (typeof value !== "string") throw new Error(`${label}.headers.${key} must be a string`);
-      headers[key] = value;
-    }
-    entry.headers = headers;
-  }
-  if (result.models !== undefined) {
-    if (!Array.isArray(result.models)) throw new Error(`${label}.models must be an array`);
-    entry.models = result.models.map((model, index) => {
-      if (!model || typeof model !== "object" || Array.isArray(model)) throw new Error(`${label}.models[${index}] must be an object`);
-      identifier((model as Record<string, unknown>).id, `${label}.models[${index}].id`);
-      return model as Record<string, unknown>;
-    });
+  if (result.apiKey !== undefined) {
+    if (typeof result.apiKey !== "string" || !result.apiKey.trim()) throw new Error(`${label}.apiKey must be a nonempty string`);
+    entry.apiKey = result.apiKey;
   }
   return entry;
 }
 
+/**
+ * Validates the JSON config strictly. Unknown fields are rejected so typos and
+ * unsupported provider options fail loudly instead of being silently ignored.
+ */
 export function parseConfig(value: unknown): Config {
-  const config = object(value, ["classifier", "targets", "thinkingLevel", "timeoutMs"], "config");
+  const config = object(value, ["classifier", "targets", "timeoutMs"], "config");
   const targets = object(config.targets, TIERS, "targets");
-  const thinkingLevel = config.thinkingLevel === undefined ? "medium" : config.thinkingLevel;
-  if (!THINKING_LEVELS.includes(thinkingLevel as ThinkingLevel)) {
-    throw new Error(`thinkingLevel must be one of: ${THINKING_LEVELS.join(", ")}`);
-  }
   const timeoutMs = config.timeoutMs === undefined ? 3000 : config.timeoutMs;
   if (!Number.isInteger(timeoutMs) || (timeoutMs as number) < 100 || (timeoutMs as number) > 30_000) {
     throw new Error("timeoutMs must be an integer from 100 to 30000");
@@ -98,15 +88,18 @@ export function parseConfig(value: unknown): Config {
   return {
     classifier: target(config.classifier, "classifier"),
     targets: {
-      fast: target(targets.fast, "targets.fast"),
-      balanced: target(targets.balanced, "targets.balanced"),
-      strong: target(targets.strong, "targets.strong"),
+      fast: target(targets.fast, "targets.fast", true),
+      balanced: target(targets.balanced, "targets.balanced", true),
+      strong: target(targets.strong, "targets.strong", true),
     },
-    thinkingLevel: thinkingLevel as ThinkingLevel,
     timeoutMs: timeoutMs as number,
   };
 }
 
+/**
+ * Reads and validates the config file. Parse errors are intentionally hidden because
+ * malformed JSON or validation messages could echo an apiKey into logs/UI.
+ */
 export function loadConfig(path: string): Config {
   try {
     return parseConfig(JSON.parse(readFileSync(path, "utf8")));

@@ -188,12 +188,67 @@ test("continuations without state can keep an allowlisted previous model", async
   assert.equal(s.calls(), 0);
 });
 
+test("retries without state prefer the failed model and thinking level over the previous route", async () => {
+  const s = setup();
+  const routed = await s.route(request({
+    reason: "retry", thinkingLevel: "max",
+    failed: { model: physical("strong"), thinkingLevel: "off", message: {} as never },
+    previous: { model: physical("fast"), thinkingLevel: "high" },
+  }), s.ctx);
+  assert.equal(routed.model.id, "strong");
+  assert.equal(routed.thinkingLevel, "off");
+  assert.equal(routed.state, undefined);
+  assert.equal(s.calls(), 0);
+});
+
+test("continuations without sticky thinking use the request level or medium, not target defaults", async () => {
+  const s = setup();
+  const perTarget = { ...config, targets: { ...config.targets, strong: { ...config.targets.strong, thinkingLevel: "max" as const } } };
+  const route = createRouter(perTarget);
+  for (const thinkingLevel of ["low", undefined] as const) {
+    const routed = await route(request({ reason: "continuation", thinkingLevel, previous: { model: physical("strong") } }), s.ctx);
+    assert.equal(routed.thinkingLevel, thinkingLevel ?? "medium");
+    assert.equal(routed.state, undefined);
+  }
+  await assert.rejects(route(request({ reason: "continuation" }), s.ctx), /no allowed/);
+  assert.equal(s.calls(), 0);
+});
+
+test("direct and sticky requests honor cancellation before resolving any target", async () => {
+  const s = setup();
+  s.ctx.modelRegistry.find = () => { throw new Error("Should not resolve"); };
+  const controller = new AbortController();
+  controller.abort(new Error("User cancelled"));
+  for (const reason of ["direct", "continuation", "retry"] as const) {
+    await assert.rejects(s.route(request({ reason, signal: controller.signal }), s.ctx), /User cancelled/);
+  }
+  assert.equal(s.calls(), 0);
+  assert.deepEqual(s.notices, []);
+});
+
 test("new user turns reclassify independently of existing branch state", async () => {
   const s = setup(async () => result(s.calls() === 1 ? "fast" : "strong"));
   const first = await s.route(request(), s.ctx);
   const second = await s.route(request({ state: first.state, previous: { model: first.model } }), s.ctx);
   assert.equal(second.model.id, "strong");
   assert.equal(s.calls(), 2);
+});
+
+test("per-target thinking level overrides the request thinking level", async () => {
+  const perTarget = parseConfig({
+    classifier: { provider: "local-test", model: "Julia-1" },
+    targets: {
+      fast: { provider: "test", model: "fast", thinkingLevel: "low" },
+      balanced: { provider: "test", model: "balanced", thinkingLevel: "medium" },
+      strong: { provider: "test", model: "strong", thinkingLevel: "high" },
+    },
+  });
+  const s = setup();
+  const routed = await createRouter(perTarget)(request({ thinkingLevel: "max" }), s.ctx);
+  assert.equal(routed.thinkingLevel, "low");
+  assert.equal(routed.state?.thinkingLevel, "low");
+  const direct = await createRouter(perTarget)(request({ reason: "direct", thinkingLevel: "max" }), s.ctx);
+  assert.equal(direct.thinkingLevel, "medium");
 });
 
 test("configured thinking level is used when the request does not provide one", async () => {

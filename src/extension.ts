@@ -1,21 +1,27 @@
 import { join } from "node:path";
-import { getAgentDir, type ExtensionAPI, type ProviderConfig } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { THINKING_LEVELS, loadConfig } from "./config.ts";
 import { createRouter, type RoutingState } from "./router.ts";
 
+/**
+ * Registers the `task-router/auto` virtual model with Pi.
+ *
+ * Provider endpoint/key overrides from the classifier and targets are merged per provider ID
+ * and registered at load time. Routing diagnostics are surfaced both in the status bar and as
+ * a warning notification on fallback, so missing credentials or classifier failures are visible.
+ */
 export default function (pi: ExtensionAPI) {
   const path = join(getAgentDir(), "extensions", "pi-model-router", "config.json");
   const config = loadConfig(path);
-  const providerConfigs = new Map<string, ProviderConfig>();
-  for (const entry of [config.classifier, ...Object.values(config.targets)]) {
-    const { provider, model: _model, ...settings } = entry;
-    if (Object.keys(settings).length === 0) continue;
+  // Merge shared provider settings in classifier -> fast -> balanced -> strong order.
+  // Later non-undefined values win, while omitted fields keep the earlier value.
+  const providerConfigs = new Map<string, { baseUrl?: string; apiKey?: string }>();
+  for (const { provider, baseUrl, apiKey } of [config.classifier, ...Object.values(config.targets)]) {
+    if (baseUrl === undefined && apiKey === undefined) continue;
     const previous = providerConfigs.get(provider);
     providerConfigs.set(provider, {
-      ...previous,
-      ...settings,
-      api: (settings.api ?? previous?.api) as ProviderConfig["api"],
-      models: (settings.models ?? previous?.models) as ProviderConfig["models"],
+      baseUrl: baseUrl ?? previous?.baseUrl,
+      apiKey: apiKey ?? previous?.apiKey,
     });
   }
   for (const [provider, providerConfig] of providerConfigs) pi.registerProvider(provider, providerConfig);

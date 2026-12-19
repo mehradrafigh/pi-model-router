@@ -1,0 +1,4 @@
+{
+  // Pi supplies these imports at runtime; development uses links to an installed host (see README).
+  "ignoreDependencies": ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent"]
+}

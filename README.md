@@ -24,7 +24,7 @@ The extension does not start servers, download models, install dependencies, or 
    chmod 600 "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/pi-model-router/config.json"
    ```
 
-3. Replace every target placeholder with a real provider and model ID. Add provider credentials or endpoints directly to the classifier and/or targets; the extension registers them with Pi at load time, so no separate `models.json` entry is needed. Each entry is self-contained, so the classifier and targets may use completely different providers:
+3. Replace the example values with real providers and model IDs. Each classifier entry accepts `provider`, `model`, optional `baseUrl`, and optional `apiKey`. Each target also accepts an optional `thinkingLevel`. The extension registers any `baseUrl`/`apiKey` with Pi at load time, so no separate `models.json` entry is needed for built-in providers. The classifier and targets may use completely different providers:
 
    ```json
    {
@@ -35,29 +35,15 @@ The extension does not start servers, download models, install dependencies, or 
        "apiKey": "$LLAMA_API_KEY"
      },
      "targets": {
-       "fast": {
-         "provider": "openrouter",
-         "model": "YOUR_FAST_MODEL",
-         "apiKey": "$OPENROUTER_API_KEY"
-       },
-       "balanced": {
-         "provider": "my-provider",
-         "model": "some-model",
-         "baseUrl": "https://api.example.com/v1",
-         "apiKey": "$MY_PROVIDER_API_KEY",
-         "api": "openai-completions",
-         "models": [{
-           "id": "some-model", "name": "Some Model", "reasoning": true,
-           "input": ["text", "image"], "contextWindow": 128000, "maxTokens": 16384,
-           "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
-         }]
-       },
-       "strong": { "provider": "openrouter", "model": "YOUR_STRONG_MODEL", "apiKey": "$OPENROUTER_API_KEY" }
-     }
+       "fast": { "provider": "openrouter", "model": "YOUR_FAST_MODEL", "apiKey": "$OPENROUTER_API_KEY", "thinkingLevel": "low" },
+       "balanced": { "provider": "my-provider", "model": "YOUR_BALANCED_MODEL", "baseUrl": "https://api.example.com/v1", "apiKey": "$MY_PROVIDER_API_KEY", "thinkingLevel": "medium" },
+       "strong": { "provider": "openrouter", "model": "YOUR_STRONG_MODEL", "apiKey": "$OPENROUTER_API_KEY", "thinkingLevel": "high" }
+     },
+     "timeoutMs": 3000
    }
    ```
 
-   Shared provider settings are merged by provider ID when the extension registers them. `apiKey` is optional on every entry and accepts a literal key, `$ENV_VAR` interpolation, or a `!command`; remove it when the provider needs no key (for example a local llama.cpp endpoint). `baseUrl`, `api`, `headers`, `authHeader`, and `models` are also supported on any entry. `models` is only needed for custom providers not already in Pi's catalog; built-in providers such as `openrouter` only need `apiKey`. Existing `models.json` providers are not replaced unless the same provider ID appears here.
+   `thinkingLevel` is configured per target (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). When omitted, the request's thinking level is used, falling back to `medium`. `apiKey` is optional and accepts a literal key, `$ENV_VAR` interpolation, or a `!command`; remove it when the provider needs no key (for example a local llama.cpp endpoint).
 
    If a selected target has no configured credentials, the turn fails with an error naming the provider/model and noting that `apiKey` is missing. If the classifier has no configured credentials, routing falls back to balanced and shows a visible warning.
 
@@ -95,7 +81,7 @@ Missing or malformed configuration fails extension loading with the configuratio
 - **Continuations/retries:** reuse the branch-stored target. No escalation, downgrade, or provider failover.
 - **Direct requests:** compaction summaries and other requests outside the agent loop use balanced without classification or changing branch routing state.
 
-Targets must resolve to physical models with credentials. Missing targets, virtual targets, and text-only targets when the transcript contains images fail closed; these errors do not select another tier. Target availability is checked when that target is selected, not at extension startup. Thinking level passes through and Pi clamps it to the physical model's capabilities. Pi handles streaming, context compaction, and physical-model accounting.
+Targets must resolve to physical models with credentials. Missing targets, virtual targets, and text-only targets when the transcript contains images fail closed; these errors do not select another tier. Target availability is checked when that target is selected, not at extension startup. Each target may configure its own thinking level; otherwise the request's level passes through, and Pi clamps it to the physical model's capabilities. Pi handles streaming, context compaction, and physical-model accounting.
 
 The extension reports the Julia decision and dispatched model in the status bar, for example `Julia: fast → provider/model`. Fallbacks show the fixed reason, for example `Julia: fallback (classifier timed out) → provider/model`, and also emit a visible warning notification (`Model Router: using balanced — …`) so failures such as a missing classifier `apiKey` are not silent. Custom footer themes may hide status-bar entries; the warning notification remains visible. Classifier inputs and provider error text are never displayed.
 

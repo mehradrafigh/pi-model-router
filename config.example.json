@@ -9,19 +9,21 @@
     "fast": {
       "provider": "openrouter",
       "model": "YOUR_FAST_MODEL",
-      "apiKey": "$OPENROUTER_API_KEY"
+      "apiKey": "$OPENROUTER_API_KEY",
+      "thinkingLevel": "low"
     },
     "balanced": {
       "provider": "openrouter",
       "model": "YOUR_BALANCED_MODEL",
-      "apiKey": "$OPENROUTER_API_KEY"
+      "apiKey": "$OPENROUTER_API_KEY",
+      "thinkingLevel": "medium"
     },
     "strong": {
       "provider": "openrouter",
       "model": "YOUR_STRONG_MODEL",
-      "apiKey": "$OPENROUTER_API_KEY"
+      "apiKey": "$OPENROUTER_API_KEY",
+      "thinkingLevel": "high"
     }
   },
-  "thinkingLevel": "medium",
   "timeoutMs": 3000
 }
