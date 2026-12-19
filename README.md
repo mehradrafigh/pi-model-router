@@ -1,6 +1,6 @@
 # Pi Model Router
 
-A standalone Pi extension registering **`task-router/auto`**. A configured Julia or Jev decision model chooses a **fast**, **balanced**, or **strong** physical model for each new user turn.
+A standalone Pi extension registering **`task-router/auto`** (displayed as **Model Router**). A configured Julia or Jev decision model chooses a **fast**, **balanced**, or **strong** physical model for each new user turn.
 
 **No mid-turn switching:** tool continuations and retries remain on the chosen model. An unavailable target fails the turn rather than switching providers. The next user message gets a fresh classification.
 
@@ -8,7 +8,7 @@ A standalone Pi extension registering **`task-router/auto`**. A configured Julia
 
 - Pi 1.10 or newer with native virtual-model support.
 - For development/test commands: Node.js 26 or newer.
-- Three explicitly configured physical model targets with Pi credentials.
+- Three configured physical model targets with credentials, either inline in the router config or through Pi's normal auth/model configuration.
 - Either a local Julia decision model exposed to Pi through llama.cpp, or an authenticated Jev classifier provider.
 
 The extension does not start servers, download models, install dependencies, or modify Pi defaults.
@@ -31,7 +31,8 @@ The extension does not start servers, download models, install dependencies, or 
      "classifier": {
        "provider": "llama.cpp",
        "model": "Julia-1",
-       "baseUrl": "http://127.0.0.1:9931/v1"
+       "baseUrl": "http://127.0.0.1:9931/v1",
+       "apiKey": "$LLAMA_API_KEY"
      },
      "targets": {
        "fast": {
@@ -56,12 +57,14 @@ The extension does not start servers, download models, install dependencies, or 
    }
    ```
 
-   Shared provider settings are merged by provider ID when the extension registers them. `apiKey` accepts a literal key, `$ENV_VAR` interpolation, or a `!command`. `models` is only needed for custom providers not already in Pi's catalog; built-in providers such as `openrouter` only need `apiKey`. Existing `models.json` providers are not replaced unless the same provider ID appears here.
+   Shared provider settings are merged by provider ID when the extension registers them. `apiKey` is optional on every entry and accepts a literal key, `$ENV_VAR` interpolation, or a `!command`; remove it when the provider needs no key (for example a local llama.cpp endpoint). `baseUrl`, `api`, `headers`, `authHeader`, and `models` are also supported on any entry. `models` is only needed for custom providers not already in Pi's catalog; built-in providers such as `openrouter` only need `apiKey`. Existing `models.json` providers are not replaced unless the same provider ID appears here.
+
+   If a selected target has no configured credentials, the turn fails with an error naming the provider/model and noting that `apiKey` is missing. If the classifier has no configured credentials, routing falls back to balanced and shows a visible warning.
 
    Configure the classifier explicitly:
    - **Direct Jev:** the example uses `typesafe` / `jev-latest`; supply `apiKey` in the classifier entry (or via Pi's normal auth).
    - **OpenRouter Jev:** use `openrouter`, the exact Jev model slug in Pi's catalog, and `apiKey` in the classifier entry.
-   - **Local Julia:** set `baseUrl` in the classifier entry to your llama.cpp router URL (for example `http://127.0.0.1:9931/v1`), then use the classifier's exact provider and model IDs. Native Julia System One discovery needs llama.cpp 0.6.0 or newer. Do not assume the GGUF filename is the catalog ID.
+   - **Local Julia:** set `baseUrl` in the classifier entry to your llama.cpp router URL (for example `http://127.0.0.1:9931/v1`), then use the classifier's exact provider and model IDs. `apiKey` is optional for llama.cpp. Native Julia System One discovery needs llama.cpp 0.6.0 or newer. Do not assume the GGUF filename is the catalog ID.
 
    To discover available classifiers with Pi's codemode tool:
 
@@ -94,7 +97,7 @@ Missing or malformed configuration fails extension loading with the configuratio
 
 Targets must resolve to physical models with credentials. Missing targets, virtual targets, and text-only targets when the transcript contains images fail closed; these errors do not select another tier. Target availability is checked when that target is selected, not at extension startup. Thinking level passes through and Pi clamps it to the physical model's capabilities. Pi handles streaming, context compaction, and physical-model accounting.
 
-The footer shows the Julia decision and dispatched model, for example `Julia: fast → provider/model`. Fallbacks show the fixed reason, for example `Julia: fallback (classifier timed out) → provider/model`; classifier inputs and provider error text are never displayed.
+The extension reports the Julia decision and dispatched model in the status bar, for example `Julia: fast → provider/model`. Fallbacks show the fixed reason, for example `Julia: fallback (classifier timed out) → provider/model`, and also emit a visible warning notification (`Model Router: using balanced — …`) so failures such as a missing classifier `apiKey` are not silent. Custom footer themes may hide status-bar entries; the warning notification remains visible. Classifier inputs and provider error text are never displayed.
 
 ## Privacy and limitations
 
