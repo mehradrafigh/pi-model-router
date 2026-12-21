@@ -49,7 +49,7 @@ function identifier(text: unknown, label: string): string {
  * Validates one classifier or target entry. Targets may also set a thinking level;
  * the classifier intentionally rejects that field so it cannot be mistaken for a routed model.
  */
-function target(value: unknown, label: string, allowThinkingLevel = false): Target {
+function target(value: unknown, label: string, allowThinkingLevel = false, allowEmptyApiKey = false): Target {
   const result = object(value, ["provider", "model", "baseUrl", "apiKey", ...(allowThinkingLevel ? ["thinkingLevel"] : [])], label);
   const entry: Target = {
     provider: identifier(result.provider, `${label}.provider`),
@@ -68,7 +68,9 @@ function target(value: unknown, label: string, allowThinkingLevel = false): Targ
     entry.baseUrl = result.baseUrl;
   }
   if (result.apiKey !== undefined) {
-    if (typeof result.apiKey !== "string" || !result.apiKey.trim()) throw new Error(`${label}.apiKey must be a nonempty string`);
+    if (typeof result.apiKey !== "string" || (!result.apiKey.trim() && (!allowEmptyApiKey || result.apiKey.length > 0))) {
+      throw new Error(`${label}.apiKey must be a ${allowEmptyApiKey ? "string" : "nonempty string"}`);
+    }
     entry.apiKey = result.apiKey;
   }
   return entry;
@@ -86,7 +88,7 @@ export function parseConfig(value: unknown): Config {
     throw new Error("timeoutMs must be an integer from 100 to 30000");
   }
   return {
-    classifier: target(config.classifier, "classifier"),
+    classifier: target(config.classifier, "classifier", false, true),
     targets: {
       fast: target(targets.fast, "targets.fast", true),
       balanced: target(targets.balanced, "targets.balanced", true),

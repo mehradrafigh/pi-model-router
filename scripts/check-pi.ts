@@ -23,9 +23,10 @@ try {
   assert.equal(loaded.extensions.length, 1);
   const registrations = loaded.runtime.pendingVirtualModelRegistrations;
   assert.equal(registrations.length, 1);
-  assert.equal(loaded.runtime.pendingProviderRegistrations.length, 2);
-  const openrouter = loaded.runtime.pendingProviderRegistrations.find((r: { name: string }) => r.name === "openrouter");
-  assert.equal(openrouter?.config.apiKey, "$OPENROUTER_API_KEY");
+  assert.equal(loaded.runtime.pendingProviderRegistrations.length, 1);
+  const classifier = loaded.runtime.pendingProviderRegistrations.find((r: { name: string }) => r.name === "llama.cpp");
+  assert.equal(classifier?.config.baseUrl, "http://127.0.0.1:9931/v1");
+  assert.equal(classifier?.config.apiKey, "");
   const model = registrations[0].definition;
   assert.equal(model.provider, "task-router");
   assert.equal(model.id, "auto");

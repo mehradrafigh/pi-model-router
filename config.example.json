@@ -3,25 +3,22 @@
     "provider": "llama.cpp",
     "model": "Julia-1",
     "baseUrl": "http://127.0.0.1:9931/v1",
-    "apiKey": "$LLAMA_API_KEY"
+    "apiKey": ""
   },
   "targets": {
     "fast": {
       "provider": "openrouter",
       "model": "YOUR_FAST_MODEL",
-      "apiKey": "$OPENROUTER_API_KEY",
       "thinkingLevel": "low"
     },
     "balanced": {
       "provider": "openrouter",
       "model": "YOUR_BALANCED_MODEL",
-      "apiKey": "$OPENROUTER_API_KEY",
       "thinkingLevel": "medium"
     },
     "strong": {
       "provider": "openrouter",
       "model": "YOUR_STRONG_MODEL",
-      "apiKey": "$OPENROUTER_API_KEY",
       "thinkingLevel": "high"
     }
   },

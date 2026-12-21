@@ -30,9 +30,13 @@ test("accepts provider credentials on classifier and targets", () => {
   assert.deepEqual(config.targets.balanced, { provider: "custom", model: "b", baseUrl: "https://api.example.com/v1" });
   assert.deepEqual(config.targets.strong, { provider: "p", model: "s" });
 });
+test("accepts an empty classifier apiKey for providers without authentication", () => {
+  assert.deepEqual(parseConfig({ ...valid(), classifier: { ...valid().classifier, apiKey: "" } }).classifier, { ...valid().classifier, apiKey: "" });
+});
 test("rejects invalid provider settings on entries", () => {
+  assert.throws(() => parseConfig({ ...valid(), targets: { ...valid().targets, fast: { ...valid().targets.fast, apiKey: "" } } }));
   for (const settings of [
-    { apiKey: "" }, { apiKey: " \t\n" }, { apiKey: null }, { apiKey: 1 },
+    { apiKey: " \t\n" }, { apiKey: null }, { apiKey: 1 },
     { baseUrl: "ftp://x" }, { baseUrl: "" }, { baseUrl: "https://" }, { baseUrl: "https://x y" }, { baseUrl: null }, { baseUrl: 1 },
     { api: "openai-completions" }, { models: {} },
     { headers: {} }, { authHeader: false }, { extra: true },
