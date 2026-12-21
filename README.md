@@ -8,14 +8,14 @@ A standalone Pi extension registering **`task-router/auto`** (displayed as **Mod
 
 - Pi 1.10 or newer with native virtual-model support.
 - For development/test commands: Node.js 26 or newer.
-- Three configured physical model targets with credentials, either inline in the router config or through Pi's normal auth/model configuration.
+- Three configured physical model targets, with credentials supplied through Pi's normal auth/model configuration.
 - Either a local Julia decision model exposed to Pi through llama.cpp, or an authenticated Jev classifier provider.
 
 The extension does not start servers, download models, install dependencies, or modify Pi defaults.
 
 ## Setup
 
-1. Configure your physical model providers through Pi's normal login or model configuration, or provide credentials directly in the router config (see step 3).
+1. Configure your physical model providers through Pi's normal login or model configuration.
 2. Copy the example to your **agent directory**, outside this source checkout:
 
    ```sh
@@ -24,7 +24,7 @@ The extension does not start servers, download models, install dependencies, or 
    chmod 600 "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/pi-model-router/config.json"
    ```
 
-3. Replace the example values with real providers and model IDs. Each classifier entry accepts `provider`, `model`, optional `baseUrl`, and optional `apiKey`. Each target also accepts an optional `thinkingLevel`. The extension registers any `baseUrl`/`apiKey` with Pi at load time, so no separate `models.json` entry is needed for built-in providers. The classifier and targets may use completely different providers:
+3. Replace the example values with real providers and model IDs. Each classifier entry accepts `provider`, `model`, optional `baseUrl`, and optional `apiKey` (use an empty string for a provider such as local llama.cpp that needs no key). Each target also accepts an optional `thinkingLevel`; target credentials come from Pi's normal auth/model configuration. The extension registers a classifier `baseUrl`/`apiKey` override with Pi at load time. The classifier and targets may use completely different providers:
 
    ```json
    {
@@ -32,20 +32,20 @@ The extension does not start servers, download models, install dependencies, or 
        "provider": "llama.cpp",
        "model": "Julia-1",
        "baseUrl": "http://127.0.0.1:9931/v1",
-       "apiKey": "$LLAMA_API_KEY"
+       "apiKey": ""
      },
      "targets": {
-       "fast": { "provider": "openrouter", "model": "YOUR_FAST_MODEL", "apiKey": "$OPENROUTER_API_KEY", "thinkingLevel": "low" },
-       "balanced": { "provider": "my-provider", "model": "YOUR_BALANCED_MODEL", "baseUrl": "https://api.example.com/v1", "apiKey": "$MY_PROVIDER_API_KEY", "thinkingLevel": "medium" },
-       "strong": { "provider": "openrouter", "model": "YOUR_STRONG_MODEL", "apiKey": "$OPENROUTER_API_KEY", "thinkingLevel": "high" }
+       "fast": { "provider": "openrouter", "model": "YOUR_FAST_MODEL", "thinkingLevel": "low" },
+       "balanced": { "provider": "my-provider", "model": "YOUR_BALANCED_MODEL", "baseUrl": "https://api.example.com/v1", "thinkingLevel": "medium" },
+       "strong": { "provider": "openrouter", "model": "YOUR_STRONG_MODEL", "thinkingLevel": "high" }
      },
      "timeoutMs": 3000
    }
    ```
 
-   `thinkingLevel` is configured per target (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). When omitted, the request's thinking level is used, falling back to `medium`. `apiKey` is optional and accepts a literal key, `$ENV_VAR` interpolation, or a `!command`; remove it when the provider needs no key (for example a local llama.cpp endpoint).
+   `thinkingLevel` is configured per target (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). When omitted, the request's thinking level is used, falling back to `medium`. Configure target credentials in Pi before starting the extension.
 
-   If a selected target has no configured credentials, the turn fails with an error naming the provider/model and noting that `apiKey` is missing. If the classifier has no configured credentials, routing falls back to balanced and shows a visible warning.
+   If a selected target has no configured credentials in Pi, the turn fails with an error naming the provider/model and noting that authentication is missing. If the classifier has no configured credentials, routing falls back to balanced and shows a visible warning.
 
    Configure the classifier explicitly:
    - **Direct Jev:** the example uses `typesafe` / `jev-latest`; supply `apiKey` in the classifier entry (or via Pi's normal auth).
